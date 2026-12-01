@@ -1,4 +1,4 @@
-from rest_framework.permissions import IsAuthenticatedOrReadOnly
+from rest_framework.permissions import IsAuthenticatedOrReadOnly, IsAuthenticated
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -21,7 +21,7 @@ class PostViewSet(viewsets.ModelViewSet):
     filterset_class = PostFilter
 
     def perform_create(self, serializer):
-        serializer.save(author=self.request.user)
+        serializer.save(author=self.request.user, status="P")
 
     @action(
         detail=True,
@@ -33,4 +33,35 @@ class PostViewSet(viewsets.ModelViewSet):
         post.is_featured = not post.is_featured
         post.save()
         serializer = self.get_serializer(post)
+        return Response(serializer.data)
+
+    @action(
+        detail=True,
+        methods=["post"],
+        permission_classes=[IsAuthenticated, IsAuthorOrReadOnly],
+    )
+    def unpublish(self, request, pk):
+        post = self.get_object()
+        post.status = "D"
+        post.save()
+        serializer = self.get_serializer(post)
+        return Response(serializer.data)
+
+
+class DraftViewSet(viewsets.ModelViewSet):
+    serializer_class = PostSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return Post.objects.filter(author=self.request.user, status="D")
+
+    def perform_create(self, serializer):
+        serializer.save(author=self.request.user)
+
+    @action(detail=True, methods=["post"])
+    def publish(self, request, pk):
+        draft = self.get_object()
+        draft.status = "P"
+        draft.save()
+        serializer = self.get_serializer(draft)
         return Response(serializer.data)
